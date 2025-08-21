@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Results - Universal File Downloader</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <h1>📊 Processing Logs</h1>
+    
+    <!-- Logs Section -->
+    <div class="logs-box">
+      <pre>
+{% for log in logs %}
+{{ log }}
+{% endfor %}
+      </pre>
+    </div>
+
+    <!-- Download Section -->
+    <h2>📦 Download ZIP Files</h2>
+    <ul class="download-list">
+      {% for zip in zips %}
+        <li>
+          <a class="btn" href="{{ url_for('download_file', filename=zip) }}">
+            ⬇️ {{ zip }}
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+
+    <!-- Back to Home -->
+    <div class="back-link">
+      <a href="/" class="btn-secondary">⬅️ Upload Another File</a>
+    </div>
+  </div>
+</body>
+</html>

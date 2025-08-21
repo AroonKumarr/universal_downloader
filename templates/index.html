@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Universal File Downloader</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <h2>📂 Upload Excel File</h2>
+    <form method="POST" enctype="multipart/form-data">
+      <input type="file" name="excel_file" accept=".xlsx" required>
+      <button type="submit">Start Download</button>
+    </form>
+  </div>
+</body>
+</html>
