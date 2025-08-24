@@ -3,9 +3,11 @@ import requests
 import pandas as pd
 import zipfile
 from flask import Flask, render_template, request, send_from_directory
+from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
 
+# === Config ===
 UPLOAD_FOLDER = "uploads"
 OUTPUT_FOLDER = "outputs"
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
@@ -17,18 +19,14 @@ FILE_TYPES = {
     "doc": ([".doc", ".docx"], "downloaded_docs", "all_docs.zip")
 }
 
-headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
 
 def download_files(filetype, extensions, output_folder, zip_file, df, logs):
-    col_name = None
-    for col in df.columns:
-        if filetype in col.lower():
-            col_name = col
-            break
-
-    if col_name is None:
-        logs.append(f"⚠️ No column for {filetype.upper()} links.")
+    """Download files of a specific type and zip them"""
+    col_name = next((col for col in df.columns if filetype in col.lower()), None)
+    if not col_name:
+        logs.append(f"⚠️ No column for {filetype.upper()} links found.")
         return None
 
     links = df[col_name].dropna().tolist()
@@ -38,13 +36,14 @@ def download_files(filetype, extensions, output_folder, zip_file, df, logs):
     for i, url in enumerate(links, start=1):
         extension = os.path.splitext(url.split("?")[0])[1].lower()
         if extension not in extensions:
-            extension = extensions[-1]
+            extension = extensions[-1]  # default fallback extension
+
         file_name = f"{filetype}_{i}{extension}"
         file_path = os.path.join(output_folder, file_name)
 
         try:
             logs.append(f"⬇️ Downloading {url} ...")
-            response = requests.get(url, headers=headers, timeout=30)
+            response = requests.get(url, headers=HEADERS, timeout=30)
             response.raise_for_status()
 
             with open(file_path, "wb") as f:
@@ -52,9 +51,9 @@ def download_files(filetype, extensions, output_folder, zip_file, df, logs):
 
             if os.path.getsize(file_path) > 1000:
                 downloaded_files.append(file_path)
-                logs.append(f"✅ Saved: {file_path}")
+                logs.append(f"✅ Saved: {file_name}")
             else:
-                logs.append(f"⚠️ Skipped (empty/corrupt): {file_path}")
+                logs.append(f"⚠️ Skipped (empty/corrupt): {file_name}")
                 os.remove(file_path)
 
         except Exception as e:
@@ -67,31 +66,42 @@ def download_files(filetype, extensions, output_folder, zip_file, df, logs):
                 zipf.write(file, os.path.basename(file))
         logs.append(f"📦 Zipped {filetype.upper()}s → {zip_file}")
         return zip_file
-    else:
-        logs.append(f"⚠️ No {filetype.upper()}s downloaded.")
-        return None
+
+    logs.append(f"⚠️ No {filetype.upper()}s downloaded.")
+    return None
 
 
 @app.route("/", methods=["GET", "POST"])
 def index():
     if request.method == "POST":
-        file = request.files["excel_file"]
-        if not file:
-            return "No file uploaded", 400
+        if "excel_file" not in request.files:
+            return "⚠️ No file uploaded", 400
 
-        # Save uploaded file
-        file_path = os.path.join(UPLOAD_FOLDER, file.filename)
+        file = request.files["excel_file"]
+        if file.filename == "":
+            return "⚠️ Empty filename", 400
+
+        # Save uploaded Excel file
+        filename = secure_filename(file.filename)
+        file_path = os.path.join(UPLOAD_FOLDER, filename)
         file.save(file_path)
 
-        # 🔹 Extract base name (without extension)
-        base_name = os.path.splitext(file.filename)[0]
+        base_name = os.path.splitext(filename)[0]  # remove extension for folder/zip naming
 
-        df = pd.read_excel(file_path, sheet_name="Sheet1")
+        # === Read Excel file (try Sheet1 first, fallback auto) ===
+        try:
+            try:
+                df = pd.read_excel(file_path, sheet_name="Sheet1")
+            except Exception:
+                df = pd.read_excel(file_path)
+        except Exception as e:
+            return f"❌ Failed to read Excel: {e}", 400
 
         logs = []
         zip_files = []
+
+        # Process PDFs, DOCs, PPTs
         for filetype, (extensions, folder, zipfile_name) in FILE_TYPES.items():
-            # 🔹 Customize folder and zip names using user file name
             custom_folder = f"{base_name}_{folder}"
             custom_zip = f"{base_name}_{zipfile_name}"
 
